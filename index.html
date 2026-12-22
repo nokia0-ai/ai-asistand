@@ -1,0 +1,176 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gila AI</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #10131d;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+
+    main {
+      width: min(90%, 420px);
+      padding: 28px;
+      text-align: center;
+      background: #1c2231;
+      border-radius: 20px;
+      box-sizing: border-box;
+    }
+
+    h1 { font-size: 38px; margin-bottom: 5px; }
+    #status { color: #aab5ca; margin: 25px 0; }
+
+    button {
+      width: 100%;
+      padding: 16px;
+      margin: 7px 0;
+      border: 0;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #connect { background: #6959ee; color: white; }
+    #disconnect { background: #343c50; color: white; }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+
+    #remoteAudio { display: none; }
+    small { color: #9da9bd; }
+  </style>
+</head>
+<body>
+
+<main>
+  <h1>GILA AI</h1>
+  <p>Dein deutscher KI-Sprachassistent</p>
+
+  <div id="status">Bereit zum Verbinden</div>
+
+  <button id="connect">🎙️ Mit Gila sprechen</button>
+  <button id="disconnect" disabled>Verbindung beenden</button>
+
+  <div id="remoteAudio"></div>
+  <p><small>LiveKit · GPT Live · Deutsch</small></p>
+</main>
+
+<script type="module">
+import {
+  Room,
+  RoomEvent,
+  Track,
+  TokenSource
+} from "https://esm.sh/livekit-client@2";
+
+const TOKEN_SERVER_ID = "DEINE_TOKEN_SERVER_ID";
+const AGENT_NAME = "test-ai";
+
+const room = new Room();
+
+const connectButton = document.getElementById("connect");
+const disconnectButton = document.getElementById("disconnect");
+const statusElement = document.getElementById("status");
+const audioContainer = document.getElementById("remoteAudio");
+
+function setStatus(message) {
+  statusElement.textContent = message;
+}
+
+// Audio vom KI-Agenten empfangen
+room.on(RoomEvent.TrackSubscribed, (track) => {
+  if (track.kind === Track.Kind.Audio) {
+    const audio = track.attach();
+    audio.autoplay = true;
+    audio.playsInline = true;
+    audioContainer.appendChild(audio);
+  }
+});
+
+// Audio entfernen
+room.on(RoomEvent.TrackUnsubscribed, (track) => {
+  track.detach().forEach(element => element.remove());
+});
+
+// Verbindung beendet
+room.on(RoomEvent.Disconnected, () => {
+  setStatus("Verbindung beendet");
+  connectButton.disabled = false;
+  disconnectButton.disabled = true;
+});
+
+async function connectToGila() {
+  if (TOKEN_SERVER_ID === "DEINE_TOKEN_SERVER_ID") {
+    setStatus("Bitte zuerst deine Token Server ID eintragen.");
+    return;
+  }
+
+  connectButton.disabled = true;
+  setStatus("Verbinde mit LiveKit...");
+
+  try {
+    // LiveKit Development Token Server
+    const tokenSource =
+      TokenSource.developmentTokenServer(TOKEN_SERVER_ID);
+
+    // Token für den Raum und den Agenten erstellen
+    const {
+      serverUrl,
+      participantToken
+    } = await tokenSource.fetch({
+      roomName: "gila-test",
+      agentName: AGENT_NAME
+    });
+
+    setStatus("Verbinde Audio...");
+
+    // Raum betreten
+    await room.connect(serverUrl, participantToken);
+
+    // Browser-Mikrofon aktivieren
+    await room.localParticipant.setMicrophoneEnabled(true);
+
+    // Audio-Wiedergabe freigeben
+    await room.startAudio();
+
+    setStatus("🟢 Gila ist verbunden! Sprich jetzt.");
+
+    disconnectButton.disabled = false;
+
+  } catch (error) {
+    console.error("LiveKit Fehler:", error);
+
+    setStatus("Fehler: " + error.message);
+
+    connectButton.disabled = false;
+    disconnectButton.disabled = true;
+
+    await room.disconnect().catch(() => {});
+  }
+}
+
+async function disconnectFromGila() {
+  setStatus("Trenne Verbindung...");
+
+  await room.disconnect();
+
+  audioContainer.replaceChildren();
+
+  setStatus("Nicht verbunden");
+  connectButton.disabled = false;
+  disconnectButton.disabled = true;
+}
+
+connectButton.addEventListener("click", connectToGila);
+disconnectButton.addEventListener("click", disconnectFromGila);
+
+</script>
+</body>
+</html>
